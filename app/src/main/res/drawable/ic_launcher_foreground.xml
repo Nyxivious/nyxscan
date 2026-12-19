@@ -1,28 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The 108dp layer is masked to the 66dp adaptive-icon viewport.
-     Keep the whole mark inside the centered 33dp-radius circle. -->
+<!-- NyxScan mark: cyan HUD triangle with a 2x2 data block, red scan line.
+     Kept inside the centered 33dp-radius safe circle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M46,37 H58 L67,46 V68 Q67,71 64,71 H46 Q43,71 43,68 V40 Q43,37 46,37 Z" />
+        android:pathData="M54,32 L76,71 H32 Z"
+        android:strokeColor="#5EF6FF"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="miter" />
     <path
-        android:fillColor="#95C8CA"
-        android:pathData="M58,37 L67,46 H60 Q58,46 58,44 Z" />
+        android:fillColor="#5EF6FF"
+        android:pathData="M48,52 h5 v5 h-5 Z M55,52 h5 v5 h-5 Z M48,59 h5 v5 h-5 Z M55,59 h5 v5 h-5 Z" />
     <path
-        android:fillColor="#0E696B"
-        android:pathData="M48,48 H55 Q56,48 56,49 Q56,50 55,50 H48 Q47,50 47,49 Q47,48 48,48 Z M48,59 H62 Q63,59 63,60 Q63,61 62,61 H48 Q47,61 47,60 Q47,59 48,59 Z M48,64 H58 Q59,64 59,65 Q59,66 58,66 H48 Q47,66 47,65 Q47,64 48,64 Z" />
-    <path
-        android:pathData="M34,45 V38 Q34,34 38,34 H44 M64,34 H70 Q74,34 74,38 V45 M34,63 V70 Q34,74 38,74 H44 M64,74 H70 Q74,74 74,70 V63"
-        android:strokeColor="#D3FAE6"
-        android:strokeWidth="4"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M33,54 H75"
-        android:strokeColor="#51F2BE"
-        android:strokeWidth="4"
-        android:strokeLineCap="round" />
+        android:pathData="M29,47 H79"
+        android:strokeColor="#FF4655"
+        android:strokeWidth="3" />
 </vector>
