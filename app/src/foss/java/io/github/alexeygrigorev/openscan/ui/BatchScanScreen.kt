@@ -243,6 +243,7 @@ private fun BatchCapturePhase(
     val snapTick by viewModel.snapTick.collectAsState()
     val savingCapture by viewModel.savingCapture.collectAsState()
     val autoOn by viewModel.autoCaptureEnabled.collectAsState(initial = false)
+    val screenMode by viewModel.screenMode.collectAsState()
     var flash by remember { mutableStateOf(false) }
 
     LaunchedEffect(snapTick) {
@@ -385,9 +386,9 @@ private fun BatchCapturePhase(
             val locked = det?.quad != null && det.stable
             val status = when {
                 savingCapture -> "SAVING PHOTO"
-                !autoOn && (det == null || det.quad == null) -> "LOOKING FOR A PAGE"
+                !autoOn && (det == null || det.quad == null) -> if (screenMode) "LOOKING FOR A SCREEN" else "LOOKING FOR A PAGE"
                 !autoOn -> "TAP THE SHUTTER"
-                det == null || det.quad == null -> "LOOKING FOR A PAGE"
+                det == null || det.quad == null -> if (screenMode) "LOOKING FOR A SCREEN" else "LOOKING FOR A PAGE"
                 det.stable -> "CAPTURING"
                 else -> "HOLD STILL"
             }
@@ -411,7 +412,7 @@ private fun BatchCapturePhase(
                 ) {
                     Text(
                         buildAnnotatedString {
-                            append("EDGE ")
+                            append(if (screenMode) "SCREEN " else "EDGE ")
                             withStyle(SpanStyle(color = if (locked) NyxColors.Cyan else NyxColors.RedSoft)) {
                                 append(if (locked) "LOCKED" else "SEARCH")
                             }
@@ -468,6 +469,39 @@ private fun BatchCapturePhase(
                 ) {
                     TextButton(onClick = onDismissError) {
                         Text(it, color = NyxColors.RedSoft)
+                    }
+                }
+            }
+
+            // Mode tabs: paper or screen (slide / TV / monitor).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NyxColors.Ground.copy(alpha = 0.85f))
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                for ((label, isScreen) in listOf("DOC" to false, "SCREEN" to true)) {
+                    val on = screenMode == isScreen
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(width = 96.dp, height = 40.dp)
+                            .background(if (on) NyxColors.Red else NyxColors.Ground)
+                            .border(1.dp, if (on) NyxColors.Red else NyxColors.Line)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "$label mode" + if (on) ", selected" else ""
+                            }
+                            .clickable { viewModel.setScreenMode(isScreen) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (on) NyxColors.Ground else NyxColors.TextDim,
+                            fontFamily = ChakraPetch,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                        )
                     }
                 }
             }

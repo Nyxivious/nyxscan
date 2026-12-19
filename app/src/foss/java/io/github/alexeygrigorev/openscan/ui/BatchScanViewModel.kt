@@ -62,6 +62,8 @@ data class CapturedPage(
     val userEdited: Boolean = false,
     val rotation: Int = 0,
     val version: Int = 0,
+    /** Shot in SCREEN mode: corners come from [ScreenDetector], not the paper detector. */
+    val screen: Boolean = false,
 ) {
     override fun equals(other: Any?) =
         other is CapturedPage && other.id == id && other.version == version
@@ -100,6 +102,23 @@ class BatchScanViewModel(
     val pageCount = MutableStateFlow(0)
     val savingCapture = MutableStateFlow(false)
     val detection = MutableStateFlow<FrameDetection?>(null)
+
+    /** NyxScan capture mode: false = paper (DOC), true = slide / TV / monitor (SCREEN). */
+    val screenMode = MutableStateFlow(false)
+
+    fun setScreenMode(on: Boolean) {
+        if (screenMode.value == on) return
+        screenMode.value = on
+        lastQuad = null
+        stableCount = 0
+        lostSinceLastCapture = true
+    }
+
+    private fun detectFor(bitmap: Bitmap, screen: Boolean): FloatArray? =
+        runCatching {
+            if (screen) io.github.alexeygrigorev.openscan.scan.ScreenDetector.detect(bitmap)
+            else ScanPipeline.detectQuad(bitmap)
+        }.getOrNull()
 
     /** Bumped once per captured page: the UI flashes and buzzes on change. */
     val snapTick = MutableStateFlow(0)
@@ -161,7 +180,7 @@ class BatchScanViewModel(
         }
         viewModelScope.launch(detectContext) {
             try {
-                val quad = runCatching { ScanPipeline.detectQuad(bitmap) }.getOrNull()
+                val quad = detectFor(bitmap, screenMode.value)
                 val stable = quad != null && isStable(quad, lastQuad, bitmap.width, bitmap.height)
                 lastQuad = quad
                 lastQuadFrame = bitmap.width to bitmap.height
@@ -226,6 +245,7 @@ class BatchScanViewModel(
             val id = nextId++
             // Take one coherent snapshot from the analysis result.
             val liveDetection = detection.value
+            val shotOnScreen = screenMode.value
             try {
                 val page = withContext(Dispatchers.IO) {
                     val still = downscaleMax(stillFull, SAVE_MAX_DIM)
@@ -242,6 +262,7 @@ class BatchScanViewModel(
                             frameHeight = still.height,
                             quad = live,
                             needsCheck = true,
+                            screen = shotOnScreen,
                         )
                     } finally {
                         still.recycle()
@@ -296,7 +317,15 @@ class BatchScanViewModel(
                 val result = withContext(Dispatchers.Default) {
                     val bitmap = Images.decodeScaled(page.file, SAVE_MAX_DIM) ?: return@withContext null
                     try {
-                        runCatching { CaptureRefine.refine(bitmap, page.autoQuad) }.getOrNull()
+                        if (page.screen) {
+                            // Screens: re-run the screen finder on the full still.
+                            detectFor(bitmap, true)?.let { q ->
+                                val scaled = scaleQuad(q, bitmap.width to bitmap.height, page.frameWidth, page.frameHeight)
+                                CaptureRefine.Result(quad = scaled, initial = page.autoQuad, refined = scaled, needsCheck = false)
+                            }
+                        } else {
+                            runCatching { CaptureRefine.refine(bitmap, page.autoQuad) }.getOrNull()
+                        }
                     } finally {
                         bitmap.recycle()
                     }
@@ -348,7 +377,7 @@ class BatchScanViewModel(
                 val decoded = Images.decodeScaled(page.file, AUTODETECT_MAX_DIM)
                     ?: return@withContext null
                 try {
-                    runCatching { ScanPipeline.detectQuad(decoded) }.getOrNull()
+                    detectFor(decoded, page.screen)
                         ?.let { scaleQuad(it, decoded.width to decoded.height, page.frameWidth, page.frameHeight) }
                 } finally {
                     decoded.recycle()
