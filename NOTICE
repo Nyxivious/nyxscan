@@ -1,0 +1,9 @@
+NyxScan
+Copyright 2026 Nyxivious
+
+This product is a modified version of OpenScan
+(https://github.com/alexeygrigorev/openscan), Copyright 2026 Alexey Grigorev,
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Bundled fonts Chakra Petch and JetBrains Mono are licensed under the SIL Open
+Font License 1.1 (see licenses/).

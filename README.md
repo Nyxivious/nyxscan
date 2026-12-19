@@ -1,3 +1,27 @@
+# NyxScan
+
+**Cyberpunk document scanner for Android, by Nyxivious.** Offline, no ads, no
+account, never watermarked.
+
+NyxScan is built on [OpenScan](https://github.com/alexeygrigorev/openscan) by
+Alexey Grigorev (Apache-2.0). Changes in NyxScan:
+
+- **Smart filter** (new default): removes shadows and uneven light, whitens the
+  paper, then picks the look per page — clean gray for text, colour kept for
+  stamps and signatures, photos left as shot.
+- **Cyberpunk interface**: neon red and cyan on black, cut corners, Chakra Petch type.
+- Own camera capture only (the `foss` build); no upload toggle.
+
+## Install on your phone
+
+Open **Releases → NyxScan latest build** on your phone, tap the `.apk`, then
+Install (allow installs from your browser the first time). New builds install
+over the old one.
+
+---
+
+*The original OpenScan README follows.*
+
 <div align="center">
   <img src="docs/assets/generated/hero-source.png" alt="OpenScan — scan documents, get clean PDFs" width="100%" />
 
