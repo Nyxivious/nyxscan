@@ -17,12 +17,17 @@ object ScanFilters {
         val filter = enhancement.filter
         if (filter == ScanFilter.ORIGINAL) return source
         return try {
-            val w = source.width
-            val h = source.height
+            val screenLike = filter == ScanFilter.SCREEN ||
+                (filter == ScanFilter.SMART && SmartPixels.looksLikeScreen(source.width, source.height))
+            val input = if (screenLike) capForScreen(source) else source
+            val w = input.width
+            val h = input.height
             val pixels = IntArray(w * h)
-            source.getPixels(pixels, 0, w, 0, 0, w, h)
+            input.getPixels(pixels, 0, w, 0, 0, w, h)
+            if (input !== source) input.recycle()
             val out = when (filter) {
                 ScanFilter.SMART -> SmartPixels.apply(pixels, w, h)
+                ScanFilter.SCREEN -> ScreenPixels.apply(pixels, w, h)
                 ScanFilter.DOCUMENT -> FilterPixels.applyDocument(pixels, w, h)
                 ScanFilter.BLACK_WHITE -> FilterPixels.applyBlackWhite(pixels, w, h, enhancement.intensity)
                 ScanFilter.GRAYSCALE -> FilterPixels.applyGrayscale(pixels)
@@ -36,5 +41,20 @@ object ScanFilters {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** Slides need no more than [SCREEN_MAX_EDGE] px; the float passes are memory-hungry. */
+    private const val SCREEN_MAX_EDGE = 2600
+
+    private fun capForScreen(source: Bitmap): Bitmap {
+        val longest = maxOf(source.width, source.height)
+        if (longest <= SCREEN_MAX_EDGE) return source
+        val s = SCREEN_MAX_EDGE.toFloat() / longest
+        return Bitmap.createScaledBitmap(
+            source,
+            (source.width * s).toInt().coerceAtLeast(1),
+            (source.height * s).toInt().coerceAtLeast(1),
+            true,
+        )
     }
 }

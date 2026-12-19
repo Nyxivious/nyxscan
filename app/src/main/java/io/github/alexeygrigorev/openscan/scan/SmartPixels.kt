@@ -15,7 +15,8 @@ import kotlin.math.sqrt
  * 2. Division by that estimate, per channel: shadows, uneven light, glare
  *    falloff and paper tint all flatten to white; ink and stamps keep their
  *    own colour. Gain is capped so very dark corners don't explode into noise.
- * 3. The page decides its own look:
+ * 3. A landscape page is taken for a screen photo and handed to
+ *    [ScreenPixels]. Otherwise the page decides its own look:
  *    - [Kind.PHOTO]  the "paper" estimate itself changes colour across the
  *      page, so it is a picture: left exactly as shot.
  *    - [Kind.COLOR]  coloured ink (stamps, signatures, highlights): colour
@@ -24,7 +25,12 @@ import kotlin.math.sqrt
  */
 object SmartPixels {
 
-    enum class Kind { TEXT, COLOR, PHOTO }
+    enum class Kind { TEXT, COLOR, PHOTO, SCREEN }
+
+    /** Landscape pages are almost always a slide, TV or monitor: use [ScreenPixels]. */
+    const val SCREEN_ASPECT = 1.25f
+
+    fun looksLikeScreen(width: Int, height: Int): Boolean = width >= height * SCREEN_ASPECT
 
     const val WORK_MAX_DIM = 600
     const val PAPER_TARGET = 245f
@@ -54,6 +60,7 @@ object SmartPixels {
         require(width > 0 && height > 0 && pixels.size == width * height) {
             "pixels ${pixels.size} != ${width}x$height"
         }
+        if (looksLikeScreen(width, height)) return Result(Kind.SCREEN, ScreenPixels.apply(pixels, width, height))
         val scale = min(1f, WORK_MAX_DIM.toFloat() / max(width, height))
         val sw = max(1, (width * scale).roundToInt())
         val sh = max(1, (height * scale).roundToInt())

@@ -6,6 +6,7 @@ package io.github.alexeygrigorev.openscan.scan
  */
 enum class ScanFilter(val id: String, val title: String) {
     SMART("smart", "Smart"),
+    SCREEN("screen", "Screen"),
     DOCUMENT("document", "Document"),
     BLACK_WHITE("bw", "Black & white"),
     GRAYSCALE("gray", "Grayscale"),

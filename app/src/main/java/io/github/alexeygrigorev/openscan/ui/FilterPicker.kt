@@ -100,6 +100,7 @@ private fun FilterRow(
 /** Short HUD labels for the filter bar. */
 private fun ScanFilter.shortLabel(): String = when (this) {
     ScanFilter.SMART -> "SMART"
+    ScanFilter.SCREEN -> "SCREEN"
     ScanFilter.DOCUMENT -> "DOC"
     ScanFilter.BLACK_WHITE -> "B&W"
     ScanFilter.GRAYSCALE -> "GRAY"
