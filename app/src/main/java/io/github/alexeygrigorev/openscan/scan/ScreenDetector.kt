@@ -95,7 +95,7 @@ object ScreenDetector {
         val hier = Mat()
         Imgproc.findContours(mask.clone(), contours, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
         hier.release()
-        val biggest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: return null
+        val biggest = pickScreenShaped(contours, mask.total().toDouble()) ?: return null
         val hullIdx = MatOfInt()
         Imgproc.convexHull(biggest, hullIdx)
         val pts = biggest.toArray()
@@ -118,6 +118,23 @@ object ScreenDetector {
             corners = arrayOfNulls<Point>(4).also { box.points(it) }.requireNoNulls()
         }
         return order(corners) to area
+    }
+
+    /**
+     * The largest blob shaped like a screen (landscape, long/short side
+     * 1.15–2.6, at least 3% of the frame); else simply the largest blob.
+     * Skips banners, light strips and lamps that are bright but not screens.
+     */
+    private fun pickScreenShaped(contours: List<MatOfPoint>, frameArea: Double): MatOfPoint? {
+        val screenLike = contours.filter { c ->
+            val area = Imgproc.contourArea(c)
+            if (area < 0.03 * frameArea) return@filter false
+            val rect = Imgproc.minAreaRect(MatOfPoint2f(*c.toArray()))
+            val long = max(rect.size.width, rect.size.height)
+            val short = kotlin.math.min(rect.size.width, rect.size.height)
+            short > 0 && long / short in 1.15..2.6
+        }
+        return (screenLike.ifEmpty { contours }).maxByOrNull { Imgproc.contourArea(it) }
     }
 
     /** Blob area over its quad's area. */
