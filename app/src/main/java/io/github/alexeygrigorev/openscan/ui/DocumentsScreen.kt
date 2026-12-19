@@ -160,10 +160,8 @@ fun DocumentsScreen(
                     fontSize = 22.sp,
                     letterSpacing = 3.sp,
                 )
-                HudLabel("SYS.SCAN // OFFLINE NODE")
+                HudLabel("SYS.SCAN // OFFLINE NODE", maxLines = 1)
             }
-            HudIconButton(Icons.Filled.AddPhotoAlternate, "Import images", onImportImages)
-            HudIconButton(Icons.Filled.Settings, "Settings", onOpenSettings)
         }
 
         val update = updateState.available
@@ -292,9 +290,9 @@ fun DocumentsScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BarAction(Icons.Filled.AddPhotoAlternate, "IMPORT", NyxColors.Cyan, onImportImages, Modifier.weight(1f))
+                BarAction(Icons.Filled.AddPhotoAlternate, "IMPORT", "Import images", NyxColors.Cyan, onImportImages, Modifier.weight(1f))
                 Spacer(Modifier.width(96.dp))
-                BarAction(Icons.Filled.Settings, "SETTINGS", NyxColors.TextDim, onOpenSettings, Modifier.weight(1f))
+                BarAction(Icons.Filled.Settings, "SETTINGS", "Settings", NyxColors.TextDim, onOpenSettings, Modifier.weight(1f))
             }
             Box(
                 modifier = Modifier
@@ -366,10 +364,18 @@ private fun StatTile(label: String, value: String, accent: Color, modifier: Modi
 }
 
 @Composable
-private fun BarAction(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun BarAction(
+    icon: ImageVector,
+    label: String,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description }
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

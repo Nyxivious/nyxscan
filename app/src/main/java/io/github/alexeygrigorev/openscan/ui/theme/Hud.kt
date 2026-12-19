@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -96,11 +97,19 @@ fun NyxLogo(modifier: Modifier = Modifier.size(30.dp)) {
 
 /** Small monospace HUD label, e.g. "// SEARCH DOCS". */
 @Composable
-fun HudLabel(text: String, modifier: Modifier = Modifier, color: Color = NyxColors.TextDim) {
+fun HudLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = NyxColors.TextDim,
+    maxLines: Int = Int.MAX_VALUE,
+) {
     Text(
         text,
         modifier = modifier,
         color = color,
+        maxLines = maxLines,
+        softWrap = maxLines > 1,
+        overflow = TextOverflow.Ellipsis,
         style = TextStyle(fontFamily = JetBrainsMono, fontSize = 11.sp, letterSpacing = 1.sp),
     )
 }
