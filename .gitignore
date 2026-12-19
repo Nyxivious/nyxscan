@@ -16,3 +16,5 @@ local.properties
 .secrets/
 # local test corpus (third-party images, licenses vary) stays out of the repo
 /testdata/
+
+!keystore/nyxscan-shared.jks

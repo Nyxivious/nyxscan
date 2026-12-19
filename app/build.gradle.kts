@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.alexeygrigorev.openscan"
+        applicationId = "io.github.nyxivious.nyxscan"
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
@@ -44,8 +44,21 @@ android {
         }
     }
 
+    // NyxScan: every CI debug build is signed with the same shared key
+    // (keystore/README.md), so a new APK installs over the previous one
+    // instead of failing with "App not installed".
+    signingConfigs {
+        create("shared") {
+            storeFile = rootProject.file("keystore/nyxscan-shared.jks")
+            storePassword = "nyxscan-shared"
+            keyAlias = "nyxscan"
+            keyPassword = "nyxscan-shared"
+        }
+    }
+
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("shared")
             // Emulators are typically x86_64; allow running debug/androidTest on emulators
             ndk {
                 abiFilters.add("x86_64")

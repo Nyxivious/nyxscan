@@ -1,17 +1,19 @@
 name: CI
 
-# Fast feedback lane: unit tests + debug APK on every push to main and every
-# PR. Debug-only by design — release APK/AAB building and signing belong to
-# publish-release.yml, which is the only place signing secrets are used.
+# NyxScan: unit tests + the foss debug APK on every push to main and every PR.
+# A push to main also refreshes the "latest-build" pre-release, so the newest
+# APK is always one tap away on the phone (Releases page). Every build is
+# signed with the shared key in keystore/, so it installs over the last one.
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -22,10 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
     steps:
-      # Full history: release versioning is derived from v* tag counts, so
-      # keep the same checkout shape CI and publish builds see.
       - name: Checkout
         uses: actions/checkout@v6
         with:
@@ -55,33 +58,35 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Unit tests + assemble debug APKs
-        # Both distribution flavors (play = GMS scanner, foss = own CameraX
-        # capture); unit tests are flavor-independent but per-variant tasks.
-        run: ./gradlew :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:assemblePlayDebug :app:assembleFossDebug --stacktrace --console=plain
+      - name: Unit tests + assemble foss debug APK
+        run: ./gradlew :app:testFossDebugUnitTest :app:assembleFossDebug --stacktrace --console=plain
 
-      # Instrumented tests and the on-device eval benchmark need androidTest
-      # to compile; a signature change in main sources used to be able to
-      # break it without CI noticing. Compiled against play (the GMS-flavored
-      # UI tests live there).
       - name: Compile instrumented tests
-        run: ./gradlew :app:compilePlayDebugAndroidTestKotlin :app:compileFossDebugAndroidTestKotlin --stacktrace --console=plain
+        run: ./gradlew :app:compileFossDebugAndroidTestKotlin --stacktrace --console=plain
 
-      - name: Rename debug APKs
+      - name: Rename APK
         run: |
-          apk=app/build/outputs/apk/play/debug/app-play-debug.apk
-          test -f "$apk" || { echo "::error::debug APK missing at $apk"; exit 1; }
-          # VERSION_NAME is unset on branch/PR builds (no release tag): the
-          # published artifact name falls back to `openscan-dev-debug.apk`.
-          mv "$apk" "app/build/outputs/apk/play/debug/openscan-${VERSION_NAME:-dev}-debug.apk"
           apk=app/build/outputs/apk/foss/debug/app-foss-debug.apk
           test -f "$apk" || { echo "::error::debug APK missing at $apk"; exit 1; }
-          mv "$apk" "app/build/outputs/apk/foss/debug/openscan-${VERSION_NAME:-dev}-foss-debug.apk"
+          mkdir -p out
+          cp "$apk" "out/nyxscan-${VERSION_NAME}.apk"
 
-      - name: Upload debug APKs
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: openscan-debug-apk
-          path: app/build/outputs/apk/*/debug/openscan-*-debug.apk
-          retention-days: 7
+          name: nyxscan-apk
+          path: out/nyxscan-*.apk
+          retention-days: 14
           if-no-files-found: error
+
+      - name: Refresh the latest-build pre-release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-build --yes --cleanup-tag || true
+          gh release create latest-build out/nyxscan-*.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "NyxScan latest build (${VERSION_NAME})" \
+            --notes "Newest build from main (${GITHUB_SHA::7}). On your phone: tap the .apk below, then Install. It updates over the previous NyxScan."
