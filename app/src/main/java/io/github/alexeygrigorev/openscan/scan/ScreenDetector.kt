@@ -12,6 +12,7 @@ import org.opencv.core.Point
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 
 /**
@@ -50,7 +51,6 @@ object ScreenDetector {
         val fine = Mat()
         Imgproc.GaussianBlur(gray, fine, Size(0.0, 0.0), 1.0)
         edges = Mat().also { Imgproc.Canny(fine, it, 40.0, 120.0) }
-        fine.release()
         Imgproc.GaussianBlur(gray, gray, Size(0.0, 0.0), 3.0)
         try {
             val hi = percentile(gray, 0.97)
@@ -88,9 +88,11 @@ object ScreenDetector {
                 m2.release()
             }
             m1.release()
+            result = trimPlainBands(fine, result)
             return FloatArray(8) { (result[it] / scale).toFloat() }
         } finally {
             gray.release()
+            fine.release()
             edges?.release()
             edges = null
         }
@@ -159,6 +161,83 @@ object ScreenDetector {
             m.release()
             inside.release()
             kotlin.math.sqrt(area) * (density + 0.01)
+        }
+    }
+
+    /**
+     * Stage 3: a projector leaves unlit cloth (and often the speaker) above or
+     * below the picture. Straighten the quad, measure how much of each row
+     * band holds text edges across the width (24 bins), and cut a plain band
+     * of at least 8% off the top or bottom, keeping a 2% margin. A person or
+     * a lamp covers only a few bins, so it does not count as slide.
+     */
+    fun trimPlainBands(gray: Mat, q: DoubleArray): DoubleArray {
+        val w = max(hypot(q[2] - q[0], q[3] - q[1]), hypot(q[4] - q[6], q[5] - q[7])).toInt()
+        val h = max(hypot(q[6] - q[0], q[7] - q[1]), hypot(q[4] - q[2], q[5] - q[3])).toInt()
+        if (w < 40 || h < 40) return q
+        val srcPts = MatOfPoint2f(Point(q[0], q[1]), Point(q[2], q[3]), Point(q[4], q[5]), Point(q[6], q[7]))
+        val dstPts = MatOfPoint2f(Point(0.0, 0.0), Point(w.toDouble(), 0.0), Point(w.toDouble(), h.toDouble()), Point(0.0, h.toDouble()))
+        val m = Imgproc.getPerspectiveTransform(srcPts, dstPts)
+        val flat = Mat()
+        Imgproc.warpPerspective(gray, flat, m, Size(w.toDouble(), h.toDouble()))
+        val e = Mat()
+        Imgproc.Canny(flat, e, 40.0, 120.0)
+        flat.release()
+        val bytes = ByteArray(w * h)
+        e.get(0, 0, bytes)
+        e.release()
+        val coverage = rowCoverage(bytes, w, h)
+        val content = coverage.indices.filter { coverage[it] >= 0.25 }
+        if (content.isEmpty()) {
+            m.release()
+            return q
+        }
+        val pad = (0.02 * h).toInt()
+        val y0 = if (content.first() >= 0.08 * h) max(0, content.first() - pad) else 0
+        val y1 = if (content.last() <= 0.92 * h) kotlin.math.min(h, content.last() + pad) else h
+        if (y0 == 0 && y1 == h) {
+            m.release()
+            return q
+        }
+        val inv = m.inv()
+        m.release()
+        val flatCorners = MatOfPoint2f(
+            Point(0.0, y0.toDouble()), Point(w.toDouble(), y0.toDouble()),
+            Point(w.toDouble(), y1.toDouble()), Point(0.0, y1.toDouble()),
+        )
+        val back = MatOfPoint2f()
+        org.opencv.core.Core.perspectiveTransform(flatCorners, back, inv)
+        inv.release()
+        val p = back.toArray()
+        return doubleArrayOf(p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y, p[3].x, p[3].y)
+    }
+
+    /**
+     * For each row: share of 24 column bins that hold an edge pixel within
+     * the 9-row band around it (pure, visible for tests). [edges] is a w x h
+     * mask, non-zero = edge.
+     */
+    fun rowCoverage(edges: ByteArray, w: Int, h: Int, bins: Int = 24, band: Int = 9): DoubleArray {
+        val rowBins = Array(h) { BooleanArray(bins) }
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (edges[y * w + x].toInt() != 0) rowBins[y][x * bins / w] = true
+            }
+        }
+        val half = band / 2
+        return DoubleArray(h) { y ->
+            var hit = 0
+            for (b in 0 until bins) {
+                var any = false
+                for (yy in max(0, y - half)..kotlin.math.min(h - 1, y + half)) {
+                    if (rowBins[yy][b]) {
+                        any = true
+                        break
+                    }
+                }
+                if (any) hit++
+            }
+            hit.toDouble() / bins
         }
     }
 

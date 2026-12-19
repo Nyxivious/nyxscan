@@ -122,8 +122,13 @@ fun FilterBar(
             if (active == ScanFilter.SMART) "// FILTER · SMART PICKS THE LOOK PER PAGE" else "// FILTER",
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            for (filter in ScanFilter.entries) {
+        // Two rows of three, so labels like SCREEN never wrap.
+        for ((rowIndex, rowFilters) in ScanFilter.entries.chunked(3).withIndex()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = if (rowIndex == 0) 0.dp else 6.dp),
+        ) {
+            for (filter in rowFilters) {
                 val on = filter == active
                 Box(
                     modifier = Modifier
@@ -142,9 +147,12 @@ fun FilterBar(
                         fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
                         fontSize = 13.sp,
                         letterSpacing = 1.sp,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
+        }
         }
     }
 }
