@@ -21,6 +21,21 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import io.github.alexeygrigorev.openscan.ui.theme.ChakraPetch
+import io.github.alexeygrigorev.openscan.ui.theme.HexagonShape
+import io.github.alexeygrigorev.openscan.ui.theme.HudLabel
+import io.github.alexeygrigorev.openscan.ui.theme.NyxColors
+import io.github.alexeygrigorev.openscan.ui.theme.hudPanel
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -312,11 +327,12 @@ private fun BatchCapturePhase(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize().background(NyxColors.Ground)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
         // Document-corners guide, mapped from analysis-frame coordinates into
-        // the FILL_CENTER preview view.
+        // the FILL_CENTER preview view. NyxScan HUD: cyan edge box, red
+        // corner brackets once the page is locked.
         val det = detection
         if (det?.quad != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -326,69 +342,116 @@ private fun BatchCapturePhase(
                 val pts = FloatArray(8) { i ->
                     if (i % 2 == 0) det.quad[i] * scale + off.x else det.quad[i] * scale + off.y
                 }
+                val path = quadPath(pts)
+                drawPath(path, color = NyxColors.Cyan.copy(alpha = if (det.stable) 0.16f else 0.08f))
                 drawPath(
-                    path = quadPath(pts),
-                    color = if (det.stable) Color(0xFF4CD964) else Color(0xFFFFD60A),
-                    style = Stroke(width = 4.dp.toPx()),
+                    path = path,
+                    color = if (det.stable) NyxColors.Cyan else NyxColors.Cyan.copy(alpha = 0.6f),
+                    style = Stroke(width = (if (det.stable) 3 else 2).dp.toPx()),
                 )
+                if (det.stable) {
+                    val arm = 22.dp.toPx()
+                    for (k in 0 until 4) {
+                        val cx = pts[2 * k]
+                        val cy = pts[2 * k + 1]
+                        val nx = pts[(2 * k + 2) % 8]
+                        val ny = pts[(2 * k + 3) % 8]
+                        val px = pts[(2 * k + 6) % 8]
+                        val py = pts[(2 * k + 7) % 8]
+                        fun toward(tx: Float, ty: Float): Offset {
+                            val dx = tx - cx
+                            val dy = ty - cy
+                            val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+                            return Offset(cx + dx / len * arm, cy + dy / len * arm)
+                        }
+                        val c = Offset(cx, cy)
+                        drawLine(NyxColors.Red, c, toward(nx, ny), 5.dp.toPx())
+                        drawLine(NyxColors.Red, c, toward(px, py), 5.dp.toPx())
+                        drawCircle(NyxColors.Red, 4.dp.toPx(), c)
+                    }
+                }
             }
         }
 
         // Snap feedback.
         if (flash) {
-            Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.55f)))
+            Box(modifier = Modifier.fillMaxSize().background(NyxColors.Cyan.copy(alpha = 0.35f)))
         }
 
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
         ) {
-            // Top controls.
+            val locked = det?.quad != null && det.stable
+            val status = when {
+                savingCapture -> "SAVING PHOTO"
+                !autoOn && (det == null || det.quad == null) -> "LOOKING FOR A PAGE"
+                !autoOn -> "TAP THE SHUTTER"
+                det == null || det.quad == null -> "LOOKING FOR A PAGE"
+                det.stable -> "CAPTURING"
+                else -> "HOLD STILL"
+            }
+
+            // Top controls: close, HUD title, torch.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Filled.Close, contentDescription = "Stop capturing", tint = Color.White)
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(44.dp).hudPanel(fill = NyxColors.Ground.copy(alpha = 0.7f), cut = 10.dp),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Stop capturing", tint = NyxColors.Cyan)
                 }
-                Text(
-                    formatPageCount(pageCount),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = {
-                    torch = !torch
-                    camera?.cameraControl?.enableTorch(torch)
-                }) {
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        buildAnnotatedString {
+                            append("EDGE ")
+                            withStyle(SpanStyle(color = if (locked) NyxColors.Cyan else NyxColors.RedSoft)) {
+                                append(if (locked) "LOCKED" else "SEARCH")
+                            }
+                        },
+                        color = NyxColors.Text,
+                        fontFamily = ChakraPetch,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        letterSpacing = 3.sp,
+                    )
+                    HudLabel(status + if (autoOn) " · AUTO SNAP" else "")
+                }
+                IconButton(
+                    onClick = {
+                        torch = !torch
+                        camera?.cameraControl?.enableTorch(torch)
+                    },
+                    modifier = Modifier.size(44.dp).hudPanel(fill = NyxColors.Ground.copy(alpha = 0.7f), cut = 10.dp),
+                ) {
                     Icon(
                         if (torch) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
                         contentDescription = "Toggle torch",
-                        tint = Color.White,
+                        tint = NyxColors.Red,
                     )
                 }
             }
 
-            // Status chip: with auto-capture off the outline is only a hint.
-            val status = when {
-                savingCapture -> "Saving photo…"
-                !autoOn && (det == null || det.quad == null) -> "Looking for a document…"
-                !autoOn -> "Tap Take photo to capture"
-                det == null || det.quad == null -> "Looking for a document…"
-                det.stable -> "Capturing…"
-                else -> "Hold steady…"
-            }
-            Surface(
-                color = Color.Black.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            // HUD readouts.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                Text(
-                    status,
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                HudLabel(
+                    if (locked) "QUAD: LOCK" else "QUAD: ----",
+                    color = NyxColors.Cyan,
+                    modifier = Modifier.background(NyxColors.Ground.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp),
+                )
+                Box(Modifier.weight(1f))
+                HudLabel(
+                    "PAGE %02d".format(pageCount + 1),
+                    color = NyxColors.RedSoft,
+                    modifier = Modifier.background(NyxColors.Ground.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp),
                 )
             }
 
@@ -396,59 +459,72 @@ private fun BatchCapturePhase(
 
             error?.let {
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(8.dp),
+                    color = NyxColors.RedDeep,
+                    shape = CutCornerShape(topEnd = 10.dp),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .padding(8.dp),
                 ) {
                     TextButton(onClick = onDismissError) {
-                        Text(it, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(it, color = NyxColors.RedSoft)
                     }
                 }
             }
 
-            // Bottom controls: large thumb-reachable shutter + Stop.
+            // Bottom controls: page count, hex shutter, Done.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 24.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .background(NyxColors.Ground.copy(alpha = 0.85f))
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Manual shutter (item 2): a standard large round shutter
-                // button with a camera icon, high-contrast on the black
-                // viewfinder, so a manual capture is one thumb tap away when
-                // auto-capture doesn't fire (or is switched off).
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(
-                        onClick = { viewModel.requestCapture() },
-                        enabled = !savingCapture && camera != null,
-                        modifier = Modifier
-                            .size(84.dp)
-                            .background(Color.White, CircleShape)
-                            .border(4.dp, Color(0xFF4CD964), CircleShape),
-                    ) {
-                        Icon(
-                            Icons.Filled.PhotoCamera,
-                            contentDescription = "Take photo",
-                            tint = Color.Black,
-                            modifier = Modifier.size(38.dp),
-                        )
-                    }
-                    Text(
-                        "Take photo",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Button(
-                    onClick = { viewModel.stop() },
-                    enabled = pageCount > 0 && !savingCapture,
-                    modifier = Modifier.size(width = 120.dp, height = 56.dp),
+                Column(
+                    modifier = Modifier.size(width = 72.dp, height = 56.dp),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("Stop")
+                    Text(
+                        "$pageCount",
+                        color = NyxColors.Cyan,
+                        fontFamily = ChakraPetch,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 26.sp,
+                    )
+                    HudLabel(if (pageCount == 1) "PAGE" else "PAGES")
+                }
+                // Manual shutter (item 2): one thumb tap away when
+                // auto-capture doesn't fire (or is switched off).
+                val shutterEnabled = !savingCapture && camera != null
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(HexagonShape)
+                        .background(if (shutterEnabled) NyxColors.Red else NyxColors.RedDeep)
+                        .padding(4.dp)
+                        .clip(HexagonShape)
+                        .background(NyxColors.Ground)
+                        .padding(7.dp)
+                        .clip(HexagonShape)
+                        .background(if (shutterEnabled) NyxColors.Red else NyxColors.RedDeep)
+                        .semantics(mergeDescendants = true) { contentDescription = "Take photo" }
+                        .clickable(enabled = shutterEnabled) { viewModel.requestCapture() },
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 72.dp, height = 48.dp)
+                        .border(1.dp, if (pageCount > 0 && !savingCapture) NyxColors.Cyan else NyxColors.Line)
+                        .semantics(mergeDescendants = true) { contentDescription = "Stop" }
+                        .clickable(enabled = pageCount > 0 && !savingCapture) { viewModel.stop() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "DONE",
+                        color = if (pageCount > 0 && !savingCapture) NyxColors.Cyan else NyxColors.TextDim,
+                        fontFamily = ChakraPetch,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.sp,
+                    )
                 }
             }
         }
