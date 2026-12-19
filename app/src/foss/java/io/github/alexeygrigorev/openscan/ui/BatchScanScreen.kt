@@ -23,6 +23,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
@@ -244,6 +246,15 @@ private fun BatchCapturePhase(
     val savingCapture by viewModel.savingCapture.collectAsState()
     val autoOn by viewModel.autoCaptureEnabled.collectAsState(initial = false)
     val screenMode by viewModel.screenMode.collectAsState()
+    var zoom by remember { mutableStateOf(1f) }
+    fun applyZoom(target: Float) {
+        val cam = camera ?: return
+        val state = cam.cameraInfo.zoomState.value
+        val lo = state?.minZoomRatio ?: 1f
+        val hi = state?.maxZoomRatio ?: 1f
+        zoom = target.coerceIn(lo, hi)
+        cam.cameraControl.setZoomRatio(zoom)
+    }
     var flash by remember { mutableStateOf(false) }
 
     LaunchedEffect(snapTick) {
@@ -331,6 +342,18 @@ private fun BatchCapturePhase(
 
     Box(modifier = Modifier.fillMaxSize().background(NyxColors.Ground)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+
+        // Pinch to zoom: far-away slides fill the frame, so the screen finder
+        // and the saved page are the screen, not the room around it.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, _, gestureZoom, _ ->
+                        if (gestureZoom != 1f) applyZoom(zoom * gestureZoom)
+                    }
+                },
+        )
 
         // Document-corners guide, mapped from analysis-frame coordinates into
         // the FILL_CENTER preview view. NyxScan HUD: cyan edge box, red
@@ -451,7 +474,7 @@ private fun BatchCapturePhase(
                 )
                 Box(Modifier.weight(1f))
                 HudLabel(
-                    "PAGE %02d".format(pageCount + 1),
+                    "ZOOM %.1fx · PAGE %02d".format(zoom, pageCount + 1),
                     color = NyxColors.RedSoft,
                     modifier = Modifier.background(NyxColors.Ground.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp),
                 )
@@ -469,6 +492,36 @@ private fun BatchCapturePhase(
                 ) {
                     TextButton(onClick = onDismissError) {
                         Text(it, color = NyxColors.RedSoft)
+                    }
+                }
+            }
+
+            // Zoom presets (pinch works too).
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                for (preset in listOf(1f, 2f, 3f, 5f)) {
+                    val on = kotlin.math.abs(zoom - preset) < 0.05f
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(48.dp)
+                            .clip(HexagonShape)
+                            .background(if (on) NyxColors.Cyan else NyxColors.Ground.copy(alpha = 0.75f))
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Zoom ${preset.toInt()} times" + if (on) ", selected" else ""
+                            }
+                            .clickable { applyZoom(preset) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${preset.toInt()}x",
+                            color = if (on) NyxColors.Ground else NyxColors.Cyan,
+                            fontFamily = ChakraPetch,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        )
                     }
                 }
             }
