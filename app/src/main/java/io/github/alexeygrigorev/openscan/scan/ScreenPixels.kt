@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  *    white balance from their brightest pixels.
  * 2. A 3x3 blur first takes the edge off moiré and sensor noise.
  * 3. Levels (black point capped so colours don't go muddy), a slight curve,
- *    +30% colour, near-white neutral areas to pure white, then a luminance
+ *    +20% colour, near-white neutral areas to pure white, then a luminance
  *    unsharp mask so text is crisp.
  */
 object ScreenPixels {
@@ -31,7 +31,7 @@ object ScreenPixels {
     const val PAPER = 250f
     const val MAX_BLACK_POINT = 45f
     const val GAMMA = 1.05
-    const val SATURATION = 1.3f
+    const val SATURATION = 1.2f
     const val SHARPEN = 0.9f
 
     /** Monomials x^i y^j, i + j <= 3: 10 terms. */
