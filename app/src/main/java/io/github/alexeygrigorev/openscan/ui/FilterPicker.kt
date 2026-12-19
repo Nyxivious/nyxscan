@@ -1,6 +1,18 @@
 package io.github.alexeygrigorev.openscan.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import io.github.alexeygrigorev.openscan.ui.theme.ChakraPetch
+import io.github.alexeygrigorev.openscan.ui.theme.HudLabel
+import io.github.alexeygrigorev.openscan.ui.theme.NyxColors
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,6 +92,57 @@ private fun FilterRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+/** Short HUD labels for the filter bar. */
+private fun ScanFilter.shortLabel(): String = when (this) {
+    ScanFilter.SMART -> "SMART"
+    ScanFilter.DOCUMENT -> "DOC"
+    ScanFilter.BLACK_WHITE -> "B&W"
+    ScanFilter.GRAYSCALE -> "GRAY"
+    ScanFilter.ORIGINAL -> "RAW"
+}
+
+/**
+ * NyxScan filter bar: every filter as a one-tap HUD chip under the page,
+ * the active one in neon red. Replaces digging into the picker dialog.
+ */
+@Composable
+fun FilterBar(
+    active: ScanFilter,
+    onPick: (ScanFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        HudLabel(
+            if (active == ScanFilter.SMART) "// FILTER · SMART PICKS THE LOOK PER PAGE" else "// FILTER",
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            for (filter in ScanFilter.entries) {
+                val on = filter == active
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .background(if (on) NyxColors.Red else NyxColors.Panel)
+                        .border(1.dp, if (on) NyxColors.Red else NyxColors.Line)
+                        .semantics { contentDescription = "Filter ${filter.title}" + if (on) ", selected" else "" }
+                        .clickable { onPick(filter) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        filter.shortLabel(),
+                        color = if (on) NyxColors.Ground else NyxColors.TextDim,
+                        fontFamily = ChakraPetch,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
             }
         }
     }

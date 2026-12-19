@@ -297,6 +297,13 @@ fun EditScreen(viewModel: EditViewModel, onBack: () -> Unit) {
                     )
                 }
             }
+            if (current != null) {
+                FilterBar(
+                    active = effective.filter,
+                    onPick = { viewModel.setPageFilter(it.id) },
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                )
+            }
             if (blackWhite && current != null) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
