@@ -23,6 +23,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import io.github.alexeygrigorev.openscan.ui.theme.hudGrid
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CutCornerShape
@@ -160,6 +162,7 @@ fun BatchScanRoute(
     val pageCount by batchViewModel.pageCount.collectAsState()
     val busy by batchViewModel.busy.collectAsState()
     val error by batchViewModel.error.collectAsState()
+    val screenResult by batchViewModel.screenResult.collectAsState()
 
     LaunchedEffect(Unit) {
         if (!granted) permissionLauncher.launch(permission)
@@ -170,6 +173,7 @@ fun BatchScanRoute(
     BackHandler(enabled = !busy) {
         when {
             galleryFallback -> galleryFallback = false
+            screenResult != null -> batchViewModel.keepScreenResult()
             phase == BatchScanViewModel.Phase.REVIEW -> batchViewModel.resumeCapture()
             pageCount > 0 -> confirmDiscard = true
             else -> onCancel()
@@ -183,6 +187,11 @@ fun BatchScanRoute(
             onGrant = { permissionLauncher.launch(permission) },
             onGallery = { galleryFallback = true },
             onCancel = onCancel,
+        )
+        phase == BatchScanViewModel.Phase.CAPTURE && screenResult != null -> ScreenResultPanel(
+            viewModel = batchViewModel,
+            pageId = screenResult!!,
+            onDone = onDone,
         )
         phase == BatchScanViewModel.Phase.CAPTURE -> BatchCapturePhase(
             viewModel = batchViewModel,
@@ -426,6 +435,7 @@ private fun BatchCapturePhase(
             val locked = det?.quad != null && det.stable
             val status = when {
                 savingCapture -> "SAVING PHOTO"
+                screenMode -> "AIM AT THE SLIDE · TAP THE SHUTTER"
                 !autoOn && (det == null || det.quad == null) -> if (screenMode) "LOOKING FOR A SCREEN" else "LOOKING FOR A PAGE"
                 !autoOn -> "TAP THE SHUTTER"
                 det == null || det.quad == null -> if (screenMode) "LOOKING FOR A SCREEN" else "LOOKING FOR A PAGE"
@@ -453,8 +463,8 @@ private fun BatchCapturePhase(
                     Text(
                         buildAnnotatedString {
                             append(if (screenMode) "SCREEN " else "EDGE ")
-                            withStyle(SpanStyle(color = if (locked) NyxColors.Cyan else NyxColors.RedSoft)) {
-                                append(if (locked) "LOCKED" else "SEARCH")
+                            withStyle(SpanStyle(color = if (locked || screenMode) NyxColors.Cyan else NyxColors.RedSoft)) {
+                                append(if (screenMode) "MODE" else if (locked) "LOCKED" else "SEARCH")
                             }
                         },
                         color = NyxColors.Text,
@@ -830,6 +840,151 @@ private fun PageThumbnail(
 
 /** Full-screen editor: drag the quad corners, re-detect, rotate, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * SCREEN mode, after the shot: the slide already found, straightened and
+ * enhanced on the full photo, shown before anything is kept (CamScanner flow).
+ */
+@Composable
+private fun ScreenResultPanel(
+    viewModel: BatchScanViewModel,
+    pageId: Long,
+    onDone: (documentId: Long, added: Int, failed: Int) -> Unit,
+) {
+    val pages by viewModel.pages.collectAsState()
+    val working by viewModel.screenWorking.collectAsState()
+    val busy by viewModel.busy.collectAsState()
+    val progress by viewModel.saveProgress.collectAsState()
+    val page = pages.firstOrNull { it.id == pageId }
+    var preview by remember { mutableStateOf<ImageBitmap?>(null) }
+    var editing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(page?.id, page?.version, working) {
+        preview = null
+        if (page != null && !working) preview = viewModel.screenPreview(page)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .hudGrid()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            Text(
+                buildAnnotatedString {
+                    append("SCREEN ")
+                    withStyle(SpanStyle(color = NyxColors.Cyan)) { append(if (working) "SCANNING" else "AUTO FIX") }
+                },
+                color = NyxColors.Text,
+                fontFamily = ChakraPetch,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                letterSpacing = 3.sp,
+            )
+            HudLabel(
+                when {
+                    working -> "FINDING THE SLIDE · STRAIGHTENING · ENHANCING"
+                    page?.needsCheck == true -> "NO SCREEN FOUND · TAP EDIT CORNERS"
+                    else -> "SLIDE FOUND · CHECK IT, THEN KEEP"
+                },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .hudPanel(border = NyxColors.Cyan, fill = NyxColors.Panel, cut = 18.dp)
+                .padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val img = preview
+            if (img == null) {
+                CircularProgressIndicator(color = NyxColors.Cyan)
+            } else {
+                Image(
+                    bitmap = img,
+                    contentDescription = "Enhanced slide",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        progress?.let { (done, total) ->
+            LinearProgressIndicator(
+                progress = { if (total == 0) 0f else done.toFloat() / total },
+                color = NyxColors.Red,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ResultButton("RETAKE", NyxColors.TextDim, Modifier.weight(1f), enabled = !busy) {
+                viewModel.retakeScreenResult()
+            }
+            ResultButton("CORNERS", NyxColors.Cyan, Modifier.weight(1f), enabled = !busy && !working && page != null) {
+                editing = true
+            }
+            ResultButton("NEXT", NyxColors.Cyan, Modifier.weight(1f), enabled = !busy && !working) {
+                viewModel.keepScreenResult()
+            }
+        }
+        Box(
+            modifier = Modifier
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                .fillMaxWidth()
+                .height(56.dp)
+                .background(if (!busy && !working) NyxColors.Red else NyxColors.RedDeep, CutCornerShape(topEnd = 14.dp))
+                .semantics(mergeDescendants = true) { contentDescription = "Save document" }
+                .clickable(enabled = !busy && !working) {
+                    viewModel.keepScreenResult()
+                    viewModel.save(onDone)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (busy) "SAVING…" else "SAVE",
+                color = NyxColors.Ground,
+                fontFamily = ChakraPetch,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                letterSpacing = 3.sp,
+            )
+        }
+    }
+
+    if (editing && page != null) {
+        PageEditor(viewModel = viewModel, page = page, onDismiss = { editing = false })
+    }
+}
+
+@Composable
+private fun ResultButton(label: String, tint: Color, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .border(1.dp, if (enabled) tint else NyxColors.Line)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (enabled) tint else NyxColors.Line,
+            fontFamily = ChakraPetch,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 2.sp,
+        )
+    }
+}
+
 @Composable
 private fun PageEditor(
     viewModel: BatchScanViewModel,

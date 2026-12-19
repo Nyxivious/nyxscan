@@ -115,6 +115,16 @@ class BatchScanViewModel(
     /** NyxScan capture mode: false = paper (DOC), true = slide / TV / monitor (SCREEN). */
     val screenMode = MutableStateFlow(false)
 
+    /**
+     * SCREEN mode works like CamScanner: shoot first, then this page id is
+     * shown already found, straightened and enhanced, before you keep it.
+     * Null while the camera is showing.
+     */
+    val screenResult = MutableStateFlow<Long?>(null)
+
+    /** True while the full photo is being searched for the screen. */
+    val screenWorking = MutableStateFlow(false)
+
     fun setScreenMode(on: Boolean) {
         if (screenMode.value == on) return
         screenMode.value = on
@@ -189,7 +199,9 @@ class BatchScanViewModel(
         }
         viewModelScope.launch(detectContext) {
             try {
-                val quad = detectFor(bitmap, screenMode.value)
+                // SCREEN mode finds the screen on the full photo after the
+                // shot (sharper, sees the whole frame), not live.
+                val quad = if (screenMode.value) null else detectFor(bitmap, false)
                 val stable = quad != null && isStable(quad, lastQuad, bitmap.width, bitmap.height)
                 lastQuad = quad
                 lastQuadFrame = bitmap.width to bitmap.height
@@ -208,7 +220,7 @@ class BatchScanViewModel(
                 // is the only trigger. The toggle read is DataStore-cached.
                 val autoOn = runCatching { settings.autoCaptureEnabled.first() }
                     .getOrDefault(false)
-                if (autoOn && stableEnough && cooldownOver && sceneChanged &&
+                if (autoOn && !screenMode.value && stableEnough && cooldownOver && sceneChanged &&
                     pages.value.size < AUTO_CAPTURE_MAX_PAGES
                 ) {
                     withContext(Dispatchers.Main.immediate) { requestCapture() }
@@ -288,6 +300,7 @@ class BatchScanViewModel(
                 lastCapturedQuad = page.quad
                 lastCapturedFrame = page.frameWidth to page.frameHeight
                 lostSinceLastCapture = false
+                if (page.screen) findScreenOn(page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -297,6 +310,49 @@ class BatchScanViewModel(
                 capturing.set(false)
             }
         }
+    }
+
+    /** Full-photo screen search for a SCREEN-mode shot, then the result panel. */
+    private suspend fun findScreenOn(page: CapturedPage) {
+        screenWorking.value = true
+        screenResult.value = page.id
+        pendingRefinement -= page.id
+        try {
+            val quad = withContext(Dispatchers.Default) {
+                val decoded = Images.decodeScaled(page.file, AUTODETECT_MAX_DIM) ?: return@withContext null
+                try {
+                    detectFor(decoded, true)
+                        ?.let { scaleQuad(it, decoded.width to decoded.height, page.frameWidth, page.frameHeight) }
+                } finally {
+                    decoded.recycle()
+                }
+            }
+            editPage(page.id) {
+                it.copy(quad = quad ?: it.quad, autoQuad = quad ?: it.autoQuad, refinedQuad = quad, needsCheck = quad == null)
+            }
+        } finally {
+            screenWorking.value = false
+        }
+    }
+
+    /** Big enhanced preview for the SCREEN result panel. */
+    suspend fun screenPreview(page: CapturedPage): ImageBitmap? = withContext(Dispatchers.IO) {
+        val rendered = renderPage(page, EDITOR_MAX_DIM) ?: return@withContext null
+        val enhanced = io.github.alexeygrigorev.openscan.scan.ScanFilters
+            .apply(rendered, io.github.alexeygrigorev.openscan.scan.ScanFilter.SCREEN)
+        if (enhanced != null && enhanced !== rendered) rendered.recycle()
+        (enhanced ?: rendered).asImageBitmap()
+    }
+
+    /** Keep the shot and go back to the camera for the next slide. */
+    fun keepScreenResult() {
+        screenResult.value = null
+    }
+
+    /** Throw the shot away and go back to the camera. */
+    fun retakeScreenResult() {
+        screenResult.value?.let { deletePage(it) }
+        screenResult.value = null
     }
 
     private fun rotateClockwise(bitmap: Bitmap, degrees: Int): Bitmap {
