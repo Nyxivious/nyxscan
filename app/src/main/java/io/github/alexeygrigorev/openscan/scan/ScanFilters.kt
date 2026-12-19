@@ -22,6 +22,7 @@ object ScanFilters {
             val pixels = IntArray(w * h)
             source.getPixels(pixels, 0, w, 0, 0, w, h)
             val out = when (filter) {
+                ScanFilter.SMART -> SmartPixels.apply(pixels, w, h)
                 ScanFilter.DOCUMENT -> FilterPixels.applyDocument(pixels, w, h)
                 ScanFilter.BLACK_WHITE -> FilterPixels.applyBlackWhite(pixels, w, h, enhancement.intensity)
                 ScanFilter.GRAYSCALE -> FilterPixels.applyGrayscale(pixels)

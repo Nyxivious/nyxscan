@@ -115,7 +115,7 @@ class DataStoreSettingsRepository(
         const val DEFAULT_DEVELOPER_MODE_ENABLED = false
 
         /** High-contrast document mode is the default enhancement. */
-        const val DEFAULT_FILTER_DEFAULT = "document"
+        const val DEFAULT_FILTER_DEFAULT = "smart"
 
         /** Manual shutter is the primary flow; auto-capture is opt-in. */
         const val DEFAULT_AUTO_CAPTURE_ENABLED = false

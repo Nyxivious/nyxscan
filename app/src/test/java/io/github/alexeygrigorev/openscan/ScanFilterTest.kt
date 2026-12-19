@@ -8,16 +8,16 @@ import org.junit.Test
 class ScanFilterTest {
 
     @Test
-    fun `default is the high-contrast document mode`() {
-        assertEquals(ScanFilter.DOCUMENT, ScanFilter.DEFAULT)
-        assertEquals("document", ScanFilter.DEFAULT.id)
+    fun `default is the smart mode`() {
+        assertEquals(ScanFilter.SMART, ScanFilter.DEFAULT)
+        assertEquals("smart", ScanFilter.DEFAULT.id)
     }
 
     @Test
     fun `unknown and null ids fall back to the default`() {
-        assertEquals(ScanFilter.DOCUMENT, ScanFilter.fromId(null))
-        assertEquals(ScanFilter.DOCUMENT, ScanFilter.fromId(""))
-        assertEquals(ScanFilter.DOCUMENT, ScanFilter.fromId("sepia"))
+        assertEquals(ScanFilter.SMART, ScanFilter.fromId(null))
+        assertEquals(ScanFilter.SMART, ScanFilter.fromId(""))
+        assertEquals(ScanFilter.SMART, ScanFilter.fromId("sepia"))
     }
 
     @Test
@@ -42,7 +42,7 @@ class ScanFilterTest {
             ScanFilter.effective(null, null, "original"),
         )
         assertEquals(
-            ScanFilter.DOCUMENT,
+            ScanFilter.SMART,
             ScanFilter.effective(null, null, null),
         )
     }
@@ -50,7 +50,7 @@ class ScanFilterTest {
     @Test
     fun `effective ignores unknown page and document ids`() {
         assertEquals(
-            ScanFilter.DOCUMENT,
+            ScanFilter.SMART,
             ScanFilter.effective("sepia", "nope", null),
         )
         assertEquals(

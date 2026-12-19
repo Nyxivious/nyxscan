@@ -5,14 +5,15 @@ package io.github.alexeygrigorev.openscan.scan
  * on pages, documents and settings so persisted values survive renames.
  */
 enum class ScanFilter(val id: String, val title: String) {
+    SMART("smart", "Smart"),
     DOCUMENT("document", "Document"),
     BLACK_WHITE("bw", "Black & white"),
     GRAYSCALE("gray", "Grayscale"),
     ORIGINAL("original", "Original");
 
     companion object {
-        /** Alexey always picks this: the default everywhere. */
-        val DEFAULT = DOCUMENT
+        /** NyxScan: Smart picks the look per page, so it is the default everywhere. */
+        val DEFAULT = SMART
 
         /** Resolves a stored id, falling back to [DEFAULT] for null/unknown. */
         fun fromId(id: String?): ScanFilter = ScanEnhancement.fromId(id).filter

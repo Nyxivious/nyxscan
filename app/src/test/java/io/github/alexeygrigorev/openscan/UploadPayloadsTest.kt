@@ -53,7 +53,7 @@ class UploadPayloadsTest {
         )
         assertTrue(json.isNull("autoCorners"))
         assertTrue(json.isNull("userCorners"))
-        assertEquals("document", json.getString("filter"))
+        assertEquals("smart", json.getString("filter"))
     }
 
     @Test
