@@ -14,6 +14,7 @@ import org.opencv.imgproc.Imgproc
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.pow
 
 /**
  * NyxScan SCREEN mode: finds a projected slide, TV or monitor in a photo.
@@ -170,9 +171,14 @@ object ScreenDetector {
         }
         val pool = screenLike.ifEmpty { contours }
         val e = edges ?: return pool.maxByOrNull { Imgproc.contourArea(it) }
-        // A lit slide has text and pictures (edges); a bright wall has almost none.
+        // A screen is a clean rectangle; a blob of screen + wall + floor
+        // lights is ragged. Rectangularity (area over its tightest rotated
+        // box) counts most, to the 6th power; text edges inside help a little
+        // (faint projected text has few edges, floor tiles and flowers many).
         return pool.maxByOrNull { c ->
             val area = Imgproc.contourArea(c)
+            val rect = Imgproc.minAreaRect(MatOfPoint2f(*c.toArray()))
+            val rectangularity = area / (rect.size.width * rect.size.height).coerceAtLeast(1.0)
             val m = Mat.zeros(e.size(), CvType.CV_8UC1)
             Imgproc.drawContours(m, listOf(c), 0, org.opencv.core.Scalar(255.0), -1)
             val inside = Mat()
@@ -180,13 +186,7 @@ object ScreenDetector {
             val density = org.opencv.core.Core.countNonZero(inside) / area.coerceAtLeast(1.0)
             m.release()
             inside.release()
-            // Solid blobs (a screen) beat ragged merged ones (screen + wall + lamps).
-            val hullIdx = MatOfInt()
-            Imgproc.convexHull(c, hullIdx)
-            val pts = c.toArray()
-            val hullArea = Imgproc.contourArea(MatOfPoint(*hullIdx.toArray().map { pts[it] }.toTypedArray()))
-            val fill = area / hullArea.coerceAtLeast(1.0)
-            kotlin.math.sqrt(area) * (density + 0.01) * fill
+            kotlin.math.sqrt(area) * rectangularity.pow(6) * (density + 0.05)
         }
     }
 
