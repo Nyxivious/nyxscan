@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  *    own colour. Gain is capped so very dark corners don't explode into noise.
  * 3. The page decides its own look:
  *    - [Kind.PHOTO]  the "paper" estimate itself changes colour across the
- *      page, so it is a picture: only a gentle contrast stretch.
+ *      page, so it is a picture: left exactly as shot.
  *    - [Kind.COLOR]  coloured ink (stamps, signatures, highlights): colour
  *      kept, paper white, ink deepened.
  *    - [Kind.TEXT]   everything else: clean grayscale, paper pure white.
@@ -63,7 +63,7 @@ object SmartPixels {
         val paper = Array(3) { c -> paperEstimate(small[c], sw, sh) }
 
         val kind = classify(small, paper, sw, sh)
-        if (kind == Kind.PHOTO) return Result(kind, FilterPixels.stretch(pixels))
+        if (kind == Kind.PHOTO) return Result(kind, pixels.copyOf())
 
         val out = IntArray(pixels.size)
         val bg = FloatArray(3)
