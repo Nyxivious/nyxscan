@@ -103,6 +103,15 @@ class BatchScanViewModel(
     val savingCapture = MutableStateFlow(false)
     val detection = MutableStateFlow<FrameDetection?>(null)
 
+    /**
+     * How far the phone is turned, clockwise, snapped to 0/90/180/270 (from
+     * the orientation sensor). Stills are turned upright by this, so a slide
+     * shot with the phone sideways is saved the right way up even when the
+     * screen's auto-rotate is off.
+     */
+    @Volatile
+    var deviceRotation: Int = 0
+
     /** NyxScan capture mode: false = paper (DOC), true = slide / TV / monitor (SCREEN). */
     val screenMode = MutableStateFlow(false)
 
@@ -246,13 +255,18 @@ class BatchScanViewModel(
             // Take one coherent snapshot from the analysis result.
             val liveDetection = detection.value
             val shotOnScreen = screenMode.value
+            val turn = deviceRotation
             try {
                 val page = withContext(Dispatchers.IO) {
-                    val still = downscaleMax(stillFull, SAVE_MAX_DIM)
+                    val portrait = downscaleMax(stillFull, SAVE_MAX_DIM)
+                    val portraitQuad = liveDetection?.let {
+                        scaleQuad(it.quad, it.frameWidth to it.frameHeight, portrait.width, portrait.height)
+                    }
+                    val pw = portrait.width
+                    val ph = portrait.height
+                    val still = rotateClockwise(portrait, turn)
                     try {
-                        val live = liveDetection?.let {
-                            scaleQuad(it.quad, it.frameWidth to it.frameHeight, still.width, still.height)
-                        }
+                        val live = rotateQuadClockwise(portraitQuad, pw, ph, turn)
                         val file = File(batchDir, "page-${id}.jpg")
                         Images.saveJpeg(still, file)
                         CapturedPage(
@@ -283,6 +297,14 @@ class BatchScanViewModel(
                 capturing.set(false)
             }
         }
+    }
+
+    private fun rotateClockwise(bitmap: Bitmap, degrees: Int): Bitmap {
+        if (degrees % 360 == 0) return bitmap
+        val m = android.graphics.Matrix().apply { postRotate(degrees.toFloat()) }
+        val out = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+        if (out !== bitmap) bitmap.recycle()
+        return out
     }
 
     private fun downscaleMax(bitmap: Bitmap, maxDim: Int): Bitmap {
@@ -404,9 +426,13 @@ class BatchScanViewModel(
         thumbCache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             // The review shows the same enhancement the export will embed.
-            val filter = io.github.alexeygrigorev.openscan.scan.ScanFilter.fromId(
-                runCatching { settings.filterDefault.first() }.getOrNull()
-            )
+            val filter = if (page.screen) {
+                io.github.alexeygrigorev.openscan.scan.ScanFilter.SCREEN
+            } else {
+                io.github.alexeygrigorev.openscan.scan.ScanFilter.fromId(
+                    runCatching { settings.filterDefault.first() }.getOrNull()
+                )
+            }
             val rendered = renderPage(page, THUMB_MAX_DIM) ?: return@withContext null
             val enhanced = if (filter == io.github.alexeygrigorev.openscan.scan.ScanFilter.ORIGINAL) {
                 rendered
@@ -449,7 +475,7 @@ class BatchScanViewModel(
                         val source = Images.decodeScaled(page.file, SAVE_MAX_DIM)
                             ?: throw IllegalStateException("cannot decode ${page.file.name}")
                         val rendered = renderPageInto(source, page)
-                        repository.importPageBitmap(
+                        val entity = repository.importPageBitmap(
                             documentId,
                             rendered,
                             detected = true,
@@ -464,6 +490,12 @@ class BatchScanViewModel(
                             imageWidth = page.frameWidth,
                             imageHeight = page.frameHeight,
                         )
+                        if (page.screen) {
+                            // Shot in SCREEN mode: the slide look, whatever the default.
+                            runCatching {
+                                repository.setPageFilter(entity.id, io.github.alexeygrigorev.openscan.scan.ScanFilter.SCREEN.id)
+                            }
+                        }
                         rendered.recycle()
                         if (rendered !== source) source.recycle()
                     } catch (_: Throwable) {
@@ -571,6 +603,30 @@ class BatchScanViewModel(
     }
 
     companion object {
+
+        /**
+         * Turns a TL,TR,BR,BL quad on a [w]x[h] image the way the image is
+         * turned ([degrees] clockwise), then re-orders the corners.
+         */
+        fun rotateQuadClockwise(quad: FloatArray?, w: Int, h: Int, degrees: Int): FloatArray? {
+            if (quad == null) return null
+            val d = ((degrees % 360) + 360) % 360
+            if (d == 0) return quad
+            val pts = (0 until 4).map { i ->
+                val x = quad[2 * i]
+                val y = quad[2 * i + 1]
+                when (d) {
+                    90 -> (h - y) to x
+                    180 -> (w - x) to (h - y)
+                    else -> y to (w - x)
+                }
+            }
+            val tl = pts.minBy { it.first + it.second }
+            val br = pts.maxBy { it.first + it.second }
+            val tr = pts.minBy { it.second - it.first }
+            val bl = pts.maxBy { it.second - it.first }
+            return floatArrayOf(tl.first, tl.second, tr.first, tr.second, br.first, br.second, bl.first, bl.second)
+        }
 
         /**
          * Detection cadence on the analysis stream (item 8a): 160 ms keeps

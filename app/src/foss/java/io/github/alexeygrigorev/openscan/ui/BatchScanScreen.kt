@@ -266,6 +266,23 @@ private fun BatchCapturePhase(
         }
     }
 
+    // Orientation sensor: works even with the phone's auto-rotate switched off.
+    DisposableEffect(Unit) {
+        val listener = object : android.view.OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                viewModel.deviceRotation = when (orientation) {
+                    in 45 until 135 -> 90
+                    in 135 until 225 -> 180
+                    in 225 until 315 -> 270
+                    else -> 0
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             viewModel.captureShutter = null
