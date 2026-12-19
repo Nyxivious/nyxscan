@@ -1,5 +1,6 @@
 package io.github.alexeygrigorev.openscan.ui
 
+import io.github.alexeygrigorev.openscan.ui.theme.BarTitle
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -45,7 +46,7 @@ fun CornerEditor(
     Dialog(onDismissRequest = { if (!busy) onCancel() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text("Edit corners") }, navigationIcon = {
+                TopAppBar(title = { BarTitle("Edit corners") }, navigationIcon = {
                     TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
                 }, actions = {
                     TextButton(onClick = { onApply(quad.copyOf()) }, enabled = valid && !busy) {

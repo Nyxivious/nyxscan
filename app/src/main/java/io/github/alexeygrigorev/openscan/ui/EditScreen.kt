@@ -1,5 +1,6 @@
 package io.github.alexeygrigorev.openscan.ui
 
+import io.github.alexeygrigorev.openscan.ui.theme.BarTitle
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -231,16 +232,13 @@ fun EditScreen(viewModel: EditViewModel, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Edit page") },
+                title = { BarTitle("Edit page") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { filterPickerOpen = true }) {
-                        Icon(Icons.Filled.Tune, contentDescription = "Enhancement: ${effective.title}")
-                    }
                     IconButton(onClick = { viewModel.editCorners() }, enabled = !busy && !redetecting && page != null) {
                         Icon(Icons.Filled.Crop, contentDescription = "Edit corners")
                     }

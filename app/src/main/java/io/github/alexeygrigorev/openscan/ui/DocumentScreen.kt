@@ -441,6 +441,8 @@ fun DocumentScreen(
                     Text(
                         document?.title ?: "",
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.clickable(
                             onClick = { renaming = true },
                         ),

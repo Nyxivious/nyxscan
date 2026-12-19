@@ -1,5 +1,6 @@
 package io.github.alexeygrigorev.openscan.ui
 
+import io.github.alexeygrigorev.openscan.ui.theme.BarTitle
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,7 +140,7 @@ fun GalleryImportRoute(
     BackHandler(enabled = busy) {}
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Import images") }) },
+        topBar = { TopAppBar(title = { BarTitle("Import images") }) },
     ) { padding ->
         CaptureBody(
             busy = busy,

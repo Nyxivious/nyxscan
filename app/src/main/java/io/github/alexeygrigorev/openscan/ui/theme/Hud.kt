@@ -113,3 +113,9 @@ fun HudLabel(
         style = TextStyle(fontFamily = JetBrainsMono, fontSize = 11.sp, letterSpacing = 1.sp),
     )
 }
+
+/** Top bar title that never wraps (narrow bars squeezed it letter by letter). */
+@Composable
+fun BarTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier = modifier, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+}

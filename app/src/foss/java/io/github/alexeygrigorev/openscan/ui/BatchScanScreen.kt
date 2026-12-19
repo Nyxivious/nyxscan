@@ -1,5 +1,6 @@
 package io.github.alexeygrigorev.openscan.ui
 
+import io.github.alexeygrigorev.openscan.ui.theme.BarTitle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -443,7 +444,7 @@ private fun BatchCapturePhase(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 HudLabel(
-                    if (locked) "QUAD: LOCK" else "QUAD: ----",
+                    when { locked -> "QUAD: LOCK"; det?.quad != null -> "QUAD: SEEK"; else -> "QUAD: ----" },
                     color = NyxColors.Cyan,
                     modifier = Modifier.background(NyxColors.Ground.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 3.dp),
                 )
@@ -560,7 +561,7 @@ private fun ReviewPhase(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Review pages (${pages.size})") },
+                title = { BarTitle("Review pages (${pages.size})") },
                 navigationIcon = {
                     IconButton(onClick = { if (!busy) viewModel.resumeCapture() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to camera")
@@ -752,7 +753,7 @@ private fun PageEditor(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Correct page") },
+                title = { BarTitle("Correct page") },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = "Close editor")
@@ -838,7 +839,7 @@ private fun PermissionGate(
     onCancel: () -> Unit,
 ) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Batch capture") }) },
+        topBar = { TopAppBar(title = { BarTitle("Batch capture") }) },
     ) { padding ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
