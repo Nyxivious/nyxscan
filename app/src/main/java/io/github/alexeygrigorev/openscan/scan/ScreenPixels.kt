@@ -29,7 +29,11 @@ object ScreenPixels {
     const val FIT_SAMPLES = 6000
     const val BACKGROUND_MIN_SHARE = 0.15f
     const val PAPER = 250f
-    const val MAX_BLACK_POINT = 45f
+    /** Washed-out projections need a strong black point to make text dark. */
+    const val MAX_BLACK_POINT = 110f
+    const val CAST_CAP = 1.3f
+    const val GREY_SATURATION = 0.4f
+    const val DARK_SLIDE_LUM = 90.0
     const val GAMMA = 1.05
     const val SATURATION = 1.2f
     const val SHARPEN = 0.9f
@@ -48,14 +52,23 @@ object ScreenPixels {
         val small = Array(3) { c -> SmartPixels.downscaleChannel(pixels, width, height, sw, sh, c) }
         val sn = sw * sh
         val sLum = FloatArray(sn) { (small[0][it] + small[1][it] + small[2][it]) / 3f }
-        val threshold = percentile(sLum, 0.60f)
+        // Background = the slide's own dominant bright colour. No saturation
+        // limit: a projector can make white look strongly blue. Its tint is the
+        // median chroma (colour over brightness) of the brightest 40%; pixels
+        // at least as bright as the 40th percentile with that tint are background.
+        val p60 = percentile(sLum, 0.60f)
+        val p40 = percentile(sLum, 0.40f)
+        fun chroma(c: Int, i: Int) = small[c][i] / max(sLum[i], 1f)
+        val brightIdx = (0 until sn).filter { sLum[it] >= p60 }
+        val ref = FloatArray(3) { c -> percentile(FloatArray(brightIdx.size) { chroma(c, brightIdx[it]) }, 0.5f) }
         val mask = BooleanArray(sn) { i ->
-            val hi = max(small[0][i], max(small[1][i], small[2][i]))
-            val lo = min(small[0][i], min(small[1][i], small[2][i]))
-            val sat = if (hi <= 0) 0f else (hi - lo).toFloat() / hi
-            sLum[i] >= threshold && sat < 0.35f
+            sLum[i] >= p40 && (0 until 3).all { c -> kotlin.math.abs(chroma(c, i) - ref[c]) < 0.12f }
         }
         val share = mask.count { it }.toFloat() / sn
+        // A dark slide (navy background, light text) keeps its dark background.
+        var maskLumSum = 0.0
+        for (i in 0 until sn) if (mask[i]) maskLumSum += sLum[i]
+        val backgroundIsLight = share > 0 && maskLumSum / mask.count { it } >= DARK_SLIDE_LUM
 
         // --- 3x3 blur (moiré / noise), per channel
         // (blurred channels are then corrected in place: `out` is `ch`.)
@@ -63,19 +76,29 @@ object ScreenPixels {
             boxBlurF(FloatArray(n) { channelOf(pixels[it], c).toFloat() }, width, height, 1)
         }
         val out = ch
-        if (share > BACKGROUND_MIN_SHARE) {
+        if (share > BACKGROUND_MIN_SHARE && backgroundIsLight) {
             val coef = Array(3) { c -> fitSurface(small[c], mask, sw, sh) }
             val xs = FloatArray(width) { if (width > 1) it * 2f / (width - 1) - 1f else 0f }
             val terms = FloatArray(POWERS.size)
+            val bg = FloatArray(3)
             for (y in 0 until height) {
                 val yy = if (height > 1) y * 2f / (height - 1) - 1f else 0f
                 for (x in 0 until width) {
                     fillTerms(xs[x], yy, terms)
                     val i = y * width + x
                     for (c in 0 until 3) {
-                        var bg = 0f
-                        for (k in terms.indices) bg += terms[k] * coef[c][k]
-                        out[c][i] = out[c][i] / max(bg, 20f) * PAPER
+                        var b = 0f
+                        for (k in terms.indices) b += terms[k] * coef[c][k]
+                        bg[c] = max(b, 20f)
+                    }
+                    // Light: divide by the background brightness. Tint: divide
+                    // by its colour, but at most CAST_CAP apart, because a
+                    // clipped (maxed-out) channel hides how strong the cast
+                    // really is and full correction would turn grey text orange.
+                    val bgl = max((bg[0] + bg[1] + bg[2]) / 3f, 20f)
+                    for (c in 0 until 3) {
+                        val cast = (bg[c] / bgl).coerceIn(1f / CAST_CAP, CAST_CAP)
+                        out[c][i] = out[c][i] / bgl / cast * PAPER
                     }
                 }
             }
@@ -96,8 +119,14 @@ object ScreenPixels {
                 val t = ((out[c][i] - black) / span).coerceIn(0f, 1f)
                 v[c] = (255.0 * t.toDouble().pow(GAMMA)).toFloat()
             }
+            // Colour: nearly-grey pixels (text that caught a tint) go greyer,
+            // real colours get the full boost.
             val l = (v[0] + v[1] + v[2]) / 3f
-            for (c in 0 until 3) v[c] = (l + (v[c] - l) * SATURATION).coerceIn(0f, 255f)
+            val vHi = max(v[0], max(v[1], v[2]))
+            val vLo = min(v[0], min(v[1], v[2]))
+            val vSat = if (vHi <= 0f) 0f else (vHi - vLo) / vHi
+            val k = GREY_SATURATION + (SATURATION - GREY_SATURATION) * ((vSat - 0.12f) / 0.23f).coerceIn(0f, 1f)
+            for (c in 0 until 3) v[c] = (l + (v[c] - l) * k).coerceIn(0f, 255f)
             val hi = max(v[0], max(v[1], v[2]))
             val lo = min(v[0], min(v[1], v[2]))
             val sat = if (hi <= 0f) 0f else (hi - lo) / hi
