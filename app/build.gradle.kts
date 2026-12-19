@@ -59,10 +59,8 @@ android {
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("shared")
-            // Emulators are typically x86_64; allow running debug/androidTest on emulators
-            ndk {
-                abiFilters.add("x86_64")
-            }
+            // NyxScan: the debug APK is what phones install, so it stays on
+            // the two ARM ABIs (x86_64 emulator libs roughly tripled its size).
         }
         release {
             isMinifyEnabled = true
