@@ -985,6 +985,7 @@ private fun ResultButton(label: String, tint: Color, modifier: Modifier, enabled
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageEditor(
     viewModel: BatchScanViewModel,
