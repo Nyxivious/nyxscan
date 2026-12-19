@@ -102,7 +102,7 @@ fun DocumentsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("OpenScan") },
+                title = { Text("NyxScan") },
                 actions = {
                     IconButton(onClick = onImportImages) {
                         Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Import images")

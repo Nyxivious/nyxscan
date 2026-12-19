@@ -774,7 +774,7 @@ private fun PermissionGate(
         ) {
             Text(
                 if (showRationale) {
-                    "OpenScan needs the camera permission to capture pages. " +
+                    "NyxScan needs the camera permission to capture pages. " +
                         "Nothing leaves the device unless you turn on sharing in Settings."
                 } else {
                     "Batch capture uses the camera."

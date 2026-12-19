@@ -103,7 +103,7 @@ fun pickApkAsset(assets: List<ReleaseAsset>, preferRelease: Boolean): String? {
         val name = asset.name.lowercase()
         if (!name.endsWith(".apk")) continue
         val variant = if (preferRelease) name.contains("-release.apk") else name.contains("-debug.apk")
-        if (variant && name.contains("openscan")) return asset.downloadUrl
+        if (variant && (name.contains("nyxscan") || name.contains("openscan"))) return asset.downloadUrl
         if (firstApk == null) firstApk = asset.downloadUrl
     }
     return firstApk
@@ -220,7 +220,7 @@ class ReleaseChecker(
         private const val TAG = "ReleaseChecker"
 
         /** This app's release feed on GitHub. */
-        const val RELEASES_API = "https://api.github.com/repos/alexeygrigorev/openscan/releases/latest"
+        const val RELEASES_API = "https://api.github.com/repos/Nyxivious/nyxscan/releases/latest"
 
         private const val TIMEOUT_MS = 10_000
 

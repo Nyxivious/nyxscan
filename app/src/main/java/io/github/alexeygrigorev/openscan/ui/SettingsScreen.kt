@@ -110,12 +110,10 @@ fun SettingsScreen(
     updateMonitor: UpdateMonitor,
     onBack: () -> Unit,
 ) {
-    val enabled by viewModel.feedbackUploadEnabled.collectAsState()
     val keepOriginals by viewModel.keepOriginalsEnabled.collectAsState()
     val developerMode by viewModel.developerModeEnabled.collectAsState()
     val filterDefault by viewModel.filterDefault.collectAsState()
     val autoCapture by viewModel.autoCaptureEnabled.collectAsState()
-    val uploadStats by viewModel.uploadStats.collectAsState()
     val updateState by updateMonitor.state.collectAsState()
     val context = LocalContext.current
     var filterPickerOpen by remember { mutableStateOf(false) }
@@ -148,24 +146,6 @@ fun SettingsScreen(
                     "debugging. Roughly doubles the storage each page needs.",
                 checked = keepOriginals,
                 onCheckedChange = { viewModel.setKeepOriginalsEnabled(it) },
-                modifier = Modifier.padding(top = 8.dp),
-            )
-
-            SettingSwitchRow(
-                title = "Send pictures to our servers so we can use them to improve our application",
-                description = "Off by default. Uploads happen only in the background and are used to " +
-                    "improve document detection.",
-                checked = enabled,
-                onCheckedChange = { viewModel.setFeedbackUploadEnabled(it) },
-                modifier = Modifier.padding(top = 16.dp),
-            )
-
-            // Visible upload status (item 0): queued / uploading / uploaded /
-            // failed, with a manual retry. Paused while the toggle is off.
-            UploadStatusRow(
-                stats = uploadStats,
-                toggleOn = enabled,
-                onRetry = { viewModel.retryUploads() },
                 modifier = Modifier.padding(top = 8.dp),
             )
 
@@ -212,6 +192,17 @@ fun SettingsScreen(
                         ReleaseChecker.openReleaseUrl(context, it.notesUrl)
                     }
                 },
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+            Text("About", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "NyxScan by Nyxivious. Offline, no ads, no account, never watermarked.\n" +
+                    "Built on OpenScan by Alexey Grigorev, used under the Apache License 2.0.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
