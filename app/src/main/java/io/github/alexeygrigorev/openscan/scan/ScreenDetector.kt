@@ -29,7 +29,11 @@ object ScreenDetector {
 
     private const val WORK = 800.0
 
+    /** Canny edges of the current frame, for telling a slide from a plain wall. */
+    private var edges: Mat? = null
+
     /** TL, TR, BR, BL in [src] pixel coordinates, or null. */
+    @Synchronized
     fun detect(src: Bitmap): FloatArray? {
         if (!OpenCVLoader.initLocal()) return null
         val rgba = Mat()
@@ -41,6 +45,12 @@ object ScreenDetector {
         val gray = Mat()
         Imgproc.cvtColor(small, gray, Imgproc.COLOR_RGBA2GRAY)
         small.release()
+        // Edges from a lightly smoothed copy keep slide text; the heavy blur
+        // below is only for finding the bright blob.
+        val fine = Mat()
+        Imgproc.GaussianBlur(gray, fine, Size(0.0, 0.0), 1.0)
+        edges = Mat().also { Imgproc.Canny(fine, it, 40.0, 120.0) }
+        fine.release()
         Imgproc.GaussianBlur(gray, gray, Size(0.0, 0.0), 3.0)
         try {
             val hi = percentile(gray, 0.97)
@@ -81,6 +91,8 @@ object ScreenDetector {
             return FloatArray(8) { (result[it] / scale).toFloat() }
         } finally {
             gray.release()
+            edges?.release()
+            edges = null
         }
     }
 
@@ -134,7 +146,20 @@ object ScreenDetector {
             val short = kotlin.math.min(rect.size.width, rect.size.height)
             short > 0 && long / short in 1.15..2.6
         }
-        return (screenLike.ifEmpty { contours }).maxByOrNull { Imgproc.contourArea(it) }
+        val pool = screenLike.ifEmpty { contours }
+        val e = edges ?: return pool.maxByOrNull { Imgproc.contourArea(it) }
+        // A lit slide has text and pictures (edges); a bright wall has almost none.
+        return pool.maxByOrNull { c ->
+            val area = Imgproc.contourArea(c)
+            val m = Mat.zeros(e.size(), CvType.CV_8UC1)
+            Imgproc.drawContours(m, listOf(c), 0, org.opencv.core.Scalar(255.0), -1)
+            val inside = Mat()
+            org.opencv.core.Core.bitwise_and(e, m, inside)
+            val density = org.opencv.core.Core.countNonZero(inside) / area.coerceAtLeast(1.0)
+            m.release()
+            inside.release()
+            kotlin.math.sqrt(area) * (density + 0.01)
+        }
     }
 
     /** Blob area over its quad's area. */
