@@ -53,11 +53,26 @@ object ScreenDetector {
         edges = Mat().also { Imgproc.Canny(fine, it, 40.0, 120.0) }
         Imgproc.GaussianBlur(gray, gray, Size(0.0, 0.0), 3.0)
         try {
+            // Stage 1: bright blobs at two levels (62% and 80% of the 97th
+            // percentile). A bright stage light or wall can swallow the
+            // screen at one level and not at the other; all blobs compete.
             val hi = percentile(gray, 0.97)
-            val m1 = Mat()
-            Imgproc.threshold(gray, m1, hi * 0.62, 255.0, Imgproc.THRESH_BINARY)
-            morph(m1, 25, 9)
-            val first = quadOf(m1)
+            val pool = ArrayList<MatOfPoint>()
+            for (level in doubleArrayOf(0.62, 0.8)) {
+                val m = Mat()
+                Imgproc.threshold(gray, m, hi * level, 255.0, Imgproc.THRESH_BINARY)
+                morph(m, 25, 9)
+                val found = ArrayList<MatOfPoint>()
+                val hier = Mat()
+                Imgproc.findContours(m, found, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+                hier.release()
+                m.release()
+                pool.addAll(found)
+            }
+            val best = pickScreenShaped(pool, gray.total().toDouble()) ?: return null
+            val m1 = Mat.zeros(gray.size(), CvType.CV_8UC1)
+            Imgproc.drawContours(m1, listOf(best), 0, org.opencv.core.Scalar(255.0), -1)
+            val first = quadOfContour(best)
             if (first == null) {
                 m1.release()
                 return null
@@ -110,6 +125,11 @@ object ScreenDetector {
         Imgproc.findContours(mask.clone(), contours, hier, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
         hier.release()
         val biggest = pickScreenShaped(contours, mask.total().toDouble()) ?: return null
+        return quadOfContour(biggest)
+    }
+
+    /** Convex hull → 4 corners (TL, TR, BR, BL) and hull area. */
+    private fun quadOfContour(biggest: MatOfPoint): Pair<DoubleArray, Double>? {
         val hullIdx = MatOfInt()
         Imgproc.convexHull(biggest, hullIdx)
         val pts = biggest.toArray()
@@ -160,7 +180,13 @@ object ScreenDetector {
             val density = org.opencv.core.Core.countNonZero(inside) / area.coerceAtLeast(1.0)
             m.release()
             inside.release()
-            kotlin.math.sqrt(area) * (density + 0.01)
+            // Solid blobs (a screen) beat ragged merged ones (screen + wall + lamps).
+            val hullIdx = MatOfInt()
+            Imgproc.convexHull(c, hullIdx)
+            val pts = c.toArray()
+            val hullArea = Imgproc.contourArea(MatOfPoint(*hullIdx.toArray().map { pts[it] }.toTypedArray()))
+            val fill = area / hullArea.coerceAtLeast(1.0)
+            kotlin.math.sqrt(area) * (density + 0.01) * fill
         }
     }
 
