@@ -25,6 +25,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import io.github.alexeygrigorev.openscan.ui.theme.hudGrid
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CutCornerShape
@@ -256,6 +257,44 @@ private fun BatchCapturePhase(
     val autoOn by viewModel.autoCaptureEnabled.collectAsState(initial = false)
     val screenMode by viewModel.screenMode.collectAsState()
     var zoom by remember { mutableStateOf(1f) }
+    var focusRing by remember { mutableStateOf<Offset?>(null) }
+
+    // Focus and expose on one spot of the preview (tap, or the centre when
+    // SCREEN mode starts). A slide is a bright box in a dark room: metering
+    // on it, not the whole room, stops the hunting and the blown-out white.
+    fun focusOn(x: Float, y: Float, showRing: Boolean) {
+        val cam = camera ?: return
+        val point = previewView.meteringPointFactory.createPoint(x, y)
+        val action = androidx.camera.core.FocusMeteringAction.Builder(
+            point,
+            androidx.camera.core.FocusMeteringAction.FLAG_AF or androidx.camera.core.FocusMeteringAction.FLAG_AE,
+        ).setAutoCancelDuration(4, java.util.concurrent.TimeUnit.SECONDS).build()
+        runCatching { cam.cameraControl.startFocusAndMetering(action) }
+        if (showRing) focusRing = Offset(x, y)
+    }
+
+    // SCREEN mode: a little darker (about -1 EV) so slide text isn't washed
+    // out, and lock focus on the middle where the slide usually is.
+    LaunchedEffect(screenMode, camera) {
+        val cam = camera ?: return@LaunchedEffect
+        val exposure = cam.cameraInfo.exposureState
+        if (exposure.isExposureCompensationSupported) {
+            val step = exposure.exposureCompensationStep.toFloat().takeIf { it > 0f } ?: 1f
+            val wanted = if (screenMode) Math.round(-1f / step) else 0
+            val range = exposure.exposureCompensationRange
+            runCatching { cam.cameraControl.setExposureCompensationIndex(wanted.coerceIn(range.lower, range.upper)) }
+        }
+        if (screenMode && previewView.width > 0) {
+            focusOn(previewView.width / 2f, previewView.height / 2f, showRing = false)
+        }
+    }
+
+    LaunchedEffect(focusRing) {
+        if (focusRing != null) {
+            kotlinx.coroutines.delay(900)
+            focusRing = null
+        }
+    }
     fun applyZoom(target: Float) {
         val cam = camera ?: return
         val state = cam.cameraInfo.zoomState.value
@@ -378,8 +417,19 @@ private fun BatchCapturePhase(
                     detectTransformGestures { _, _, gestureZoom, _ ->
                         if (gestureZoom != 1f) applyZoom(zoom * gestureZoom)
                     }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { at -> focusOn(at.x, at.y, showRing = true) }
                 },
         )
+
+        // Tap-to-focus ring.
+        focusRing?.let { at ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(NyxColors.Cyan, radius = 34.dp.toPx(), center = at, style = Stroke(width = 2.dp.toPx()))
+                drawCircle(NyxColors.Cyan, radius = 3.dp.toPx(), center = at)
+            }
+        }
 
         // Document-corners guide, mapped from analysis-frame coordinates into
         // the FILL_CENTER preview view. NyxScan HUD: cyan edge box, red
